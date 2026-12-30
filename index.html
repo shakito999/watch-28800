@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b0c0d">
+<title>Watch study, running at 28,800 beats per hour</title>
+<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}html,body{color:#e9e7e2;overscroll-behavior:none;background:#17181a;height:100%;font:500 14px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}body{background:radial-gradient(75% 60% at 50% 46%,#3a3c3f 0%,#222426 45%,#0e0f10 100%)}canvas{touch-action:none;cursor:grab;width:100%;height:100%;display:block;position:fixed;inset:0}canvas:active{cursor:grabbing}#ui{padding:10px 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none;justify-items:center;gap:8px;transition:opacity .6s;display:grid;position:fixed;bottom:0;left:0;right:0}.row{-webkit-backdrop-filter:blur(10px);pointer-events:auto;background:#101112b8;border:1px solid #ffffff17;border-radius:14px;gap:4px;max-width:100%;padding:4px;display:flex}button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap;background:0 0;border:0;border-radius:10px;min-height:44px;padding:0 14px}button:hover{background:#ffffff12}button:focus-visible{outline-offset:1px;outline:2px solid #7fb89a}button[aria-pressed=true]{color:#fff;background:#2f5f4a}button:disabled{opacity:.45}#note{color:#b9b8b3;text-align:center;text-shadow:0 1px 4px #000;min-height:19px;font-size:13px;transition:opacity .4s}#legal{color:#8d8c88;font-size:11px}#load{text-align:center;color:#b9b8b3;pointer-events:none;place-content:center;gap:14px;transition:opacity .8s;display:grid;position:fixed;inset:0}#bar{background:#ffffff24;width:180px;height:2px}#bar i{background:#7fb89a;width:0;height:100%;display:block}@media (max-width:400px){button{padding:0 11px;font-size:13px}}@media (max-height:480px){#ui{grid-auto-flow:column;justify-content:center;align-items:center}#legal,#note{display:none}}</style>
+  <script type="module" crossorigin src="./assets/index-RhGVBp5Y.js"></script>
+</head>
+<body>
+<canvas id="c" aria-label="Interactive 3D watch. Drag to turn it, pinch or scroll to zoom."></canvas>
+<div id="load"><span id="msg">Winding the watch</span><div id="bar"><i></i></div></div>
+<div id="ui" style="opacity:0">
+  <div id="note" role="status"></div>
+  <div class="row" role="group" aria-label="View">
+    <button data-v="front" aria-pressed="true">Dial</button><button data-v="back" aria-pressed="false">Movement</button><button data-v="balance" aria-pressed="false">Balance</button>
+  </div>
+  <div class="row" role="group" aria-label="Actions">
+    <button id="date">Date +1</button><button id="mid">Midnight</button><button id="swing">Swing</button><button id="slow" aria-pressed="false">Slow</button>
+  </div>
+  <div id="legal">Unofficial 3D study. Not affiliated with Rolex.</div>
+</div>
+</body>
+</html>
