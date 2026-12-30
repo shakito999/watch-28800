@@ -4480,13 +4480,16 @@ vec3 occlusion( vec3 N, vec3 V, float rough ) {
   vec2 p0 = vW.xy + n.xy * .06; h += max( n.z * s, 0. ) * .02 + .015;
   float ign = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ), sum = 0.;
 #ifdef GRIT
-  ign = .35 + .3 * ign;
+  float full = ign; ign = .35 + .3 * ign;
 #endif
   float a0 = ign * 1.0472;
   for ( int i = 0; i < 12; i ++ ) { float k = float( i ), a = a0 + k * 2.0944 + floor( k / 3. ) * .5236, r = .16 * pow( 2., floor( k / 3. ) ) * ( .8 + .4 * ign );
     vec2 d = vec2( cos( a ), sin( a ) ) * r; float dh = max( hAt( p0 + d, f ) - h, 0. ); dh = min( dh, 4. ); sum += dh * dh / ( dh * dh + r * r ); }
   float ao = 1. - sum / 12.; ao *= ao * .35 + .65;
   vec3 R = normalize( ( uWInv * vec4( transformDirectionByInverseViewMatrix( reflect( -V, N ), viewMatrix ), 0. ) ).xyz );
+#ifdef GRIT
+  ign = full;                                            // the marches along a ray need the whole spread, or their steps show as lines on the wall
+#endif
     float t = .10 + .04 * ign, vis = 1.;
     for ( int i = 0; i < 12; i ++ ) { vec2 q = p0 + R.xy * t; float g = hAt( q, f ) - ( h + R.z * s * t ); vis = min( vis, 1. - smoothstep( 0., .10 + .35 * t, g ) ); t *= 1.38; }
   float side = smoothstep( 17.9, 18.8, length( p0 ) ) * ( 1. - smoothstep( .25, .6, abs( n.z ) ) );      // outer flanks of the case have nothing above them
@@ -4497,8 +4500,8 @@ vec3 occlusion( vec3 N, vec3 V, float rough ) {
   bool hands = f && uDynFront > .5;
   if ( Lz > .12 ) for ( int i = 0; i < 18; i ++ ) { vec2 q = p0 + L.xy * st; float g = ( hands ? textureLod( uHF, q / 44. + .5, 0. ).r : hAt( q, f ) ) - ( h + Lz * st ), k = smoothstep( 0., .03 + .22 * st, g ); if ( f && length( q ) < 13.6 ) k *= 1. - smoothstep( .32, .5, g ); sh = max( sh, k ); st *= 1.19; }
   // the hands float between two known levels: only that slice is searched, in steps finer than a pixel (coarse steps drew a comb along the edge of the shadow)
-  if ( hands && Lz > .12 ) { float t0 = max( ( -.72 - h ) / Lz, .02 ), t1 = ( .50 - h ) / Lz; if ( t1 > t0 ) { float dt1 = ( t1 - t0 ) / 40.; st = t0 + dt1 * ( .25 + .5 * ign );
-    for ( int i = 0; i < 40; i ++ ) { float g = textureLod( uHD, ( p0 + L.xy * st ) / 32. + .5, 0. ).r - ( h + Lz * st ); sh = max( sh, smoothstep( 0., .03 + .22 * st, g ) * ( 1. - smoothstep( .32, .5, g ) ) ); st += dt1; } } }
+  if ( hands && Lz > .12 ) { float t0 = max( ( -.72 - h ) / Lz, .02 ), t1 = ( .50 - h ) / Lz; if ( t1 > t0 ) { float dt1 = ( t1 - t0 ) / 64.; st = t0 + dt1 * ign;
+    for ( int i = 0; i < 64; i ++ ) { float g = textureLod( uHD, ( p0 + L.xy * st ) / 32. + .5, 0. ).r - ( h + Lz * st ); sh = max( sh, smoothstep( 0., .03 + .22 * st, g ) * ( 1. - smoothstep( .32, .5, g ) ) ); st += dt1; } } }
   sh *= smoothstep( .12, .35, Lz ) * smoothstep( 0., .25, dot( n, L ) ) * mix( .10, SHADOW, smoothstep( .10, .22, rough ) ) * min( uDeep, 1.4 );
   return vec3( mix( vec2( 1. ), vec2( ao, mix( lo, 1., vis ) ), uAo * ( 1. - side ) * ( 1. - uEx ) ), sh * ( 1. - side ) * ( 1. - uEx ) );
 #endif
@@ -4587,9 +4590,11 @@ vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5, gFro = 0.;
   { const vec3 lu = vec3( .2126, .7152, .0722 ); outgoingLight = mix( outgoingLight, dot( outgoingLight, lu ) * diffuseColor.rgb / max( dot( diffuseColor.rgb, lu ), 1e-4 ), .85 ); }      // matt lacquer shines in its own colour, a white haze lay on the dark walls
 #endif
 #include <opaque_fragment>`)},l}function T0(e,t){let n=new mr({color:0,envMap:t,roughness:.03,metalness:0,ior:1.6,transparent:!0,blending:5,blendSrc:201,blendDst:201,blendSrcAlpha:200,blendDstAlpha:201,depthWrite:!1,envMapIntensity:e});return n.premultipliedAlpha=!0,n.onBeforeCompile=e=>{e.uniforms.uEx=L.uEx,e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
-varying float vNz;`).replace(`#include <beginnormal_vertex>`,`#include <beginnormal_vertex>
-vNz = abs( objectNormal.z );`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
-varying float vNz; uniform float uEx;`).replace(`#include <opaque_fragment>`,`outgoingLight *= mix( .3, 1., smoothstep( .3, .95, vNz ) );
+varying float vNz, vLens;`).replace(`#include <beginnormal_vertex>`,`#include <beginnormal_vertex>
+vNz = abs( objectNormal.z ); vLens = smoothstep( 2.84, 2.9, position.z );`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
+varying float vNz, vLens; uniform float uEx;`).replace(`#include <roughnessmap_fragment>`,`#include <roughnessmap_fragment>
+float lens = vLens * smoothstep( .3, .9, vNz ); roughnessFactor = mix( roughnessFactor, .5, lens );      // the convex date lens would mirror every lamp of the room as a hard patch: one soft glow instead
+`).replace(`#include <opaque_fragment>`,`outgoingLight *= mix( .3, 1., smoothstep( .3, .95, vNz ) ) * mix( 1., .45, lens );
 { float rim = 1. - abs( dot( normalize( vViewPosition ), normal ) ); outgoingLight = outgoingLight * ( 1. + 3. * uEx ) + uEx * vec3( .030, .036, .036 ) * ( .35 + 3.2 * rim * rim * rim + 1.6 * ( 1. - smoothstep( .3, .95, vNz ) ) ); }      // alone in the air it has to be seen as glass
 #include <opaque_fragment>`)},n}function E0(e,t){let n=[[115,62,.62,.42,1.7,.1],[300,86,.16,.3,.55,.14],[200,38,.3,.75,3.2,.06,.97,.99,1],[243,30,.14,.6,2.2,.05],[290,34,.34,.5,2.6,.08,1,.99,.97],[335,40,.16,.7,3.4,.05,1,.98,.95],[25,34,.3,.6,3,.06,1,.98,.95],[68,28,.1,.45,2.4,.04],[155,25,.12,.4,2,.04,.97,.99,1],[138,63,.22,.32,3.6,.11],[40,-48,.42,.55,3.4,.1],[150,-40,.3,.7,2.6,.08],[265,-52,.36,.5,3,.1],[330,-28,.16,.6,2.4,.05],[95,-30,.12,.5,2,.05],[210,-78,.3,.3,1.1,.16]],r=n.map(e=>new ao(e[0]*Math.PI/180,e[1]*Math.PI/180,e[2],e[3])),i=n.map(e=>new ao(e[4],e[5])),a=n.map(e=>new R(e[6]??1,e[7]??1,e[8]??1)),o=new na({side:1,depthWrite:!1,toneMapped:!1,uniforms:{a:{value:r},b:{value:i},t:{value:a},ph:{value:null},tint:{value:new R(1,1,1)},k:{value:new R}},vertexShader:`varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }`,fragmentShader:`varying vec3 d; uniform sampler2D ph; uniform vec3 tint, k; uniform vec4 a[ ${n.length} ], b[ ${n.length} ]; uniform vec3 t[ ${n.length} ];
       void main() { vec3 v = normalize( d ); float e = degrees( asin( clamp( v.z, -1., 1. ) ) ), az = atan( v.y, v.x );
