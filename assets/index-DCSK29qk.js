@@ -4401,7 +4401,7 @@ void main() {
     #ifdef USE_CLEARCOAT
       clearcoatRadiance *= oc.y;
     #endif
-  }`;function C0(e,t,n={}){let[r,i,a,o=0,s=1,c={}]=b0[e]||(console.warn(`material?`,e),b0.MvSide),l=new pr({color:new U(...r),roughness:i,metalness:s,clearcoat:c.coat||0,clearcoatRoughness:.04,ior:c.ior||1.5,side:t===`hair`?2:0}),u=y0[a||`none`],d=[u,t,c.rehaut].join();return l.defines={...l.defines,GRAIN:u,...t===`brace`&&{BRACE:1},...(t===`phase`||t===`hair`)&&{PHASES:12},...t===`hair`&&{HAIR:1},...c.rehaut&&{REHAUT:1,REHAUT_INV:`e`}},l.customProgramCacheKey=()=>d,l.userData.uSun={value:0},l.userData.uOmb={value:0},l.userData.uStreak={value:c.streak??.16},l.userData.uGain={value:c.gain??(t===`phase`||t===`hair`?1.05:e.startsWith(`Mv`)?.5:1)},l.onBeforeCompile=e=>{Object.assign(e.uniforms,x0,{uTwist:{value:o},uStreak:l.userData.uStreak,uSun:l.userData.uSun,uOmb:l.userData.uOmb,uGain:l.userData.uGain,uLift:{value:c.lift??0}},n),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
+  }`;function C0(e,t,n={}){let[r,i,a,o=0,s=1,c={}]=b0[e]||(console.warn(`material?`,e),b0.MvSide),l=new pr({color:new U(...r),roughness:i,metalness:s,clearcoat:c.coat||0,clearcoatRoughness:.04,ior:c.ior||1.5,side:t===`hair`?2:0}),u=y0[a||`none`],d=[u,t,c.rehaut,e===`Lume`].join();return l.defines={...l.defines,GRAIN:u,...e===`Lume`&&{LUMEN:1},...t===`brace`&&{BRACE:1},...(t===`phase`||t===`hair`)&&{PHASES:12},...t===`hair`&&{HAIR:1},...c.rehaut&&{REHAUT:1,REHAUT_INV:`e`}},l.customProgramCacheKey=()=>d,l.userData.uSun={value:0},l.userData.uOmb={value:0},l.userData.uStreak={value:c.streak??.16},l.userData.uGain={value:c.gain??(t===`phase`||t===`hair`?1.05:e.startsWith(`Mv`)?.5:1)},l.onBeforeCompile=e=>{Object.assign(e.uniforms,x0,{uTwist:{value:o},uStreak:l.userData.uStreak,uSun:l.userData.uSun,uOmb:l.userData.uOmb,uGain:l.userData.uGain,uLift:{value:c.lift??0}},n),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
       varying vec3 vW; varying vec2 vL; varying vec3 vWN; uniform mat4 uWInv; ${n.attr??``}
       attribute vec2 aL;
       #ifdef BRACE
@@ -4443,6 +4443,18 @@ float n1( float x ) { float i = floor( x ), f = fract( x ); f = f * f * ( 3. - 2
 float grainNoise( float x ) { float w = fwidth( x ); return mix( n1( x ) * .6 + n1( x * 2.7 + 11. ) * .4, .5, smoothstep( .35, 1.3, w ) ); }
 float hAt( vec2 p, bool f ) { vec2 u = p / 44. + .5; float a = f ? textureLod( uHF, u, 0. ).r : textureLod( uHB, u, 0. ).r; if ( f == ( uDynFront > .5 ) ) a = max( a, textureLod( uHD, p / 32. + .5, 0. ).r ); return a; }
 vec3 bounce( float x, vec3 c ) { c = clamp( c, .3, .9 ); vec3 a = 2.0404 * c - .3324, b = -4.7951 * c + .6417, d = 2.7552 * c + .6903; return max( vec3( x ), ( ( x * a + b ) * x + d ) * x ); }
+#if GRAIN == 2 || defined( LUMEN )
+float h2( vec2 p ) { vec3 q = fract( p.xyx * .1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float n2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h2( i ), h2( i + vec2( 1., 0. ) ), f.x ), mix( h2( i + vec2( 0., 1. ) ), h2( i + vec2( 1. ) ), f.x ), f.y ); }
+#endif
+#if GRAIN == 2
+// one ring of short brush strokes: n strokes round the dial, each breaks off and starts again at its own radius
+float strokeRing( float a, float r, float n, float len ) { float x = a * n, i = floor( x ), f = smoothstep( .15, .85, x - i ); vec2 k = mod( vec2( i, i + 1. ), n );
+  vec2 o = vec2( h2( vec2( k.x, n * .37 ) ), h2( vec2( k.y, n * .37 ) ) ) * 61.; return mix( n2( vec2( r / len + o.x, k.x * 3. + .5 ) ), n2( vec2( r / len + o.y, k.y * 3. + .5 ) ), f ); }
+// brush lines of a real dial: the same width in mm at the centre and at the edge, so their number doubles on the way out. w = pixel size in mm
+float strokes( vec2 c, float mm, float len, float w ) { float r = max( length( c ), .3 ), L = log2( r * 6.2832 / mm ), b = floor( L ), a = atan( c.y, c.x ) / 6.2832 + .5; a += .00035 * ( n2( c * .9 ) - .5 );
+  float v = mix( strokeRing( a, r, exp2( b ), len ), strokeRing( a, r, exp2( b + 1. ), len ), smoothstep( .15, .85, L - b ) ); return mix( v, .5, smoothstep( .30, 1.0, w / mm ) ); }
+#endif
 const vec3 LAMP = vec3( .42, .58, .698 );
 vec3 occlusion( vec3 N, vec3 V, float rough ) {
 #ifdef BRACE
@@ -4502,6 +4514,10 @@ vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5, gFro = 0.;
   #else
     float nn = grainNoise( x );
   #endif
+  #if GRAIN == 2
+    if ( uSun > 0. ) { float pw = length( fwidth( vL ) ) * .75;      // dial: a trace of the wide rays, then short uneven hairlines, then the grain of the lacquer
+      nn = .5 + ( nn - .5 ) * .22 + ( strokes( vL, .11, 3.2, pw ) - .5 ) * .50 + ( strokes( vL, .040, 1.5, pw ) - .5 ) * .85 + ( n2( vL * 38. ) - .5 ) * .16 * ( 1. - smoothstep( .012, .03, pw ) ); }
+  #endif
   gNN = nn; vec3 P1 = dFdx( vViewPosition ), P2 = dFdy( vViewPosition ); vec2 l1 = dFdx( vL ), l2 = dFdy( vL ); float det = l1.x * l2.y - l1.y * l2.x;
   float ar = abs( det ) / max( length( cross( P1, P2 ) ), 1e-12 );
   if ( ar > .15 ) { gT = -normalize( ( ( P1 * l2.y - P2 * l1.y ) * gd.x + ( P2 * l1.x - P1 * l2.x ) * gd.y ) / det ); gOK = smoothstep( .15, .45, ar ); }
@@ -4510,6 +4526,9 @@ vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5, gFro = 0.;
     if ( uOmb > 0. ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .0003, .0042, .0050 ), smoothstep( .22, 1., length( vL ) / uOmb ) );      // ombre lacquer: green centre, black edge
   #endif
 }
+#endif
+#ifdef LUMEN
+{ float pw = length( fwidth( vW.xy ) ) * .75; diffuseColor.rgb *= 1. + .13 * ( n2( vW.xy * 11. ) - .5 ) * ( 1. - smoothstep( .04, .09, pw ) ) + .15 * ( n2( vW.xy * 31. + 7. ) - .5 ) * ( 1. - smoothstep( .014, .032, pw ) ); }      // luminous filling: fine pressed powder, not paint
 #endif
 #ifdef REHAUT
 { float an = atan( vW.x, vW.y ) / 6.2831853, u = fract( an ), v = ( vW.z + 1.15 ) / 2.1; vec2 gx = vec2( dFdx( an ), dFdx( v ) ), gy = vec2( dFdy( an ), dFdy( v ) );
