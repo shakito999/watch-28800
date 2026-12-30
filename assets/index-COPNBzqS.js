@@ -4463,7 +4463,7 @@ vec2 occlusion( vec3 N, vec3 V ) {
         if ( int( mod( floor( fract( uFr + 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) * float( PHASES ) ), float( PHASES ) ) ) != int( vPh + .5 ) ) discard;
       #endif`).replace(`#include <color_fragment>`,`#include <color_fragment>
 
-vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5;
+vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5, gFro = 0.;
 #if GRAIN > 0
 { vec2 c = vL, gd, l = vL; float x, r = length( c );
   #if GRAIN == 1
@@ -4494,9 +4494,12 @@ vec3 gT = vec3( 0. ); float gOK = 0., gNN = .5;
 #ifdef REHAUT
 { float an = atan( vW.x, vW.y ) / 6.2831853, u = fract( an ), v = ( vW.z + 1.15 ) / 2.1; vec2 gx = vec2( dFdx( an ), dFdx( v ) ), gy = vec2( dFdy( an ), dFdy( v ) );
   if ( abs( gx.x ) > .5 ) gx.x -= sign( gx.x ); if ( abs( gy.x ) > .5 ) gy.x -= sign( gy.x );
-  float e = textureGrad( uReh, vec2( u, v ), gx, gy ).r; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .20, .195, .19 ), REHAUT_INV ); }
+  float e = textureGrad( uReh, vec2( u, v ), gx, gy ).r; gFro = REHAUT_INV; gOK *= 1. - gFro; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .72, .712, .70 ), gFro ) * ( 1. - 1.9 * e * ( 1. - e ) ); }
 #endif
-`).replace(`#include <lights_fragment_maps>`,cy)},l}function uy(e,t){let n=new fu({color:0,envMap:t,roughness:.03,metalness:0,ior:1.6,transparent:!0,blending:2,depthWrite:!1,envMapIntensity:e});return n.premultipliedAlpha=!0,n.onBeforeCompile=e=>{e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
+`).replace(`#include <roughnessmap_fragment>`,`#include <roughnessmap_fragment>
+#ifdef REHAUT
+ roughnessFactor = mix( roughnessFactor, .62, gFro );      // laser-frosted letters: even brightness from every side
+#endif`).replace(`#include <lights_fragment_maps>`,cy)},l}function uy(e,t){let n=new fu({color:0,envMap:t,roughness:.03,metalness:0,ior:1.6,transparent:!0,blending:2,depthWrite:!1,envMapIntensity:e});return n.premultipliedAlpha=!0,n.onBeforeCompile=e=>{e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
 varying float vNz;`).replace(`#include <beginnormal_vertex>`,`#include <beginnormal_vertex>
 vNz = abs( objectNormal.z );`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
 varying float vNz;`).replace(`#include <opaque_fragment>`,`outgoingLight *= mix( .3, 1., smoothstep( .3, .95, vNz ) );
