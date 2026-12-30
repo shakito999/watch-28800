@@ -4388,12 +4388,16 @@ void main() {
       sb += P[ i ] * exp( -a * a ) * ( exp( -b * b ) + .28 * exp( -b * b * .12 ) ); }
     radiance = radiance * .72 + sb * uSun * gOK * ( .72 + .56 * gNN ) * 1.15 * vec3( 1., .995, .98 ); }
 #endif
-  { vec2 oc = mix( occlusion( geometryNormal, geometryViewDir ), vec2( 1. ), uLift );
+  { vec3 o3 = occlusion( geometryNormal, geometryViewDir, material.roughness );      // x open sky, y free reflection, z shadow of the main lamp
+    vec2 oc = mix( vec2( o3.x, o3.y ), vec2( 1. ), uLift );
     #ifndef BRACE
-      if ( vW.z < -1.5 ) { float bl = 1. - smoothstep( 4.9, 6.1, length( vW.xy - uBal ) ); oc = mix( oc, vec2( 1. ), bl * .22 ); }      // open the shadow of the balance recess
+      if ( vW.z < -1.5 ) { float bl = 1. - smoothstep( 4.9, 6.1, length( vW.xy - uBal ) ); oc = mix( oc, vec2( 1. ), bl * .22 ); o3 = mix( o3, vec3( 1., 1., 0. ), bl * .35 ); }      // open the shadow of the balance recess
     #endif
-    oc *= uGain;
-    irradiance *= oc.x; radiance *= oc.y;
+    // what a corner loses of the room it gets back from the metal around it, in the colour of that metal: gold corners stay gold, steel stays light
+    vec3 bA = bounce( mix( 1., o3.x, uAo * ( 1. - uLift ) ), material.specularColor ); float lamp = 1. - o3.z * ( 1. - uLift );
+    if ( vW.z < -1.5 ) { float open = clamp( 1. - .42 * uDeep, 0., 1. ); bA = mix( bA, vec3( 1. ), open ); lamp = mix( lamp, 1., open ); }      // the movement lies in a bright steel bowl: contact shadows, no black depths
+    oc *= uGain * lamp;
+    irradiance *= oc.x; radiance *= oc.y * bA;
     #ifdef USE_CLEARCOAT
       clearcoatRadiance *= oc.y;
     #endif
@@ -4422,6 +4426,7 @@ void main() {
       { mat4 wm = uWInv * modelMatrix; vW = ( wm * vec4( tp, 1. ) ).xyz; vWN = mat3( wm ) * objectNormal; }
     `).replace(`#include <begin_vertex>`,`vec3 transformed = tp;`),e.fragmentShader=e.fragmentShader.replace(`#include <envmap_physical_pars_fragment>`,`#include <envmap_physical_pars_fragment>
 
+#define SHADOW .46
 varying vec3 vW; varying vec2 vL; varying vec3 vWN;
 uniform mat4 uWInv; uniform sampler2D uHF, uHB, uHD; uniform vec2 uBal; uniform float uDynFront, uDeep, uAo, uTwist, uStreak, uGain, uLift, uSun, uOmb;
 #ifdef REHAUT
@@ -4437,17 +4442,19 @@ float h1( float n ) { return fract( sin( n * 127.1 ) * 43758.5453 ); }
 float n1( float x ) { float i = floor( x ), f = fract( x ); f = f * f * ( 3. - 2. * f ); return mix( h1( i ), h1( i + 1. ), f ); }
 float grainNoise( float x ) { float w = fwidth( x ); return mix( n1( x ) * .6 + n1( x * 2.7 + 11. ) * .4, .5, smoothstep( .35, 1.3, w ) ); }
 float hAt( vec2 p, bool f ) { vec2 u = p / 44. + .5; float a = f ? textureLod( uHF, u, 0. ).r : textureLod( uHB, u, 0. ).r; if ( f == ( uDynFront > .5 ) ) a = max( a, textureLod( uHD, p / 32. + .5, 0. ).r ); return a; }
-vec2 occlusion( vec3 N, vec3 V ) {
+vec3 bounce( float x, vec3 c ) { c = clamp( c, .3, .9 ); vec3 a = 2.0404 * c - .3324, b = -4.7951 * c + .6417, d = 2.7552 * c + .6903; return max( vec3( x ), ( ( x * a + b ) * x + d ) * x ); }
+const vec3 LAMP = vec3( .42, .58, .698 );
+vec3 occlusion( vec3 N, vec3 V, float rough ) {
 #ifdef BRACE
-  float b = mix( 1., vAo, uAo ); return vec2( b, mix( .10, 1., smoothstep( .0, .75, b ) ) );
+  float b = mix( 1., vAo, uAo ); return vec3( b, mix( .10, 1., smoothstep( .0, .75, b ) ), 0. );
 #else
 #ifdef REHAUT
   // the ring never samples the height maps: thin markers and hands tore into dark lines. Shape only, so it is the same all round
   vec3 Q = normalize( ( uWInv * vec4( transformDirectionByInverseViewMatrix( reflect( -V, N ), viewMatrix ), 0. ) ).xyz );
   float up = clamp( ( vW.z + 1.15 ) / 2.08, 0., 1. ), ro = mix( .74, 1., smoothstep( 0., .55, up ) );
-  return mix( vec2( 1. ), vec2( ro, ro * mix( .50, 1., smoothstep( -.45, .20, Q.z ) ) ), uAo );
+  return vec3( mix( vec2( 1. ), vec2( ro, ro * mix( .50, 1., smoothstep( -.45, .20, Q.z ) ) ), uAo ), 0. );
 #else
-  if ( abs( vW.x ) > 21.5 || abs( vW.y ) > 21.5 || ( vW.x > 19.8 && abs( vW.y ) < 3.6 ) ) return vec2( 1. );
+  if ( abs( vW.x ) > 21.5 || abs( vW.y ) > 21.5 || ( vW.x > 19.8 && abs( vW.y ) < 3.6 ) ) return vec3( 1., 1., 0. );
   bool f = vW.z > -1.5; float s = f ? 1. : -1., h = vW.z * s; vec3 n = normalize( vWN );
   vec2 p0 = vW.xy + n.xy * .06; h += max( n.z * s, 0. ) * .02 + .015;
   float ign = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ), a0 = ign * 1.0472, sum = 0.;
@@ -4459,8 +4466,12 @@ vec2 occlusion( vec3 N, vec3 V ) {
     for ( int i = 0; i < 12; i ++ ) { vec2 q = p0 + R.xy * t; float g = hAt( q, f ) - ( h + R.z * s * t ); vis = min( vis, 1. - smoothstep( 0., .10 + .35 * t, g ) ); t *= 1.38; }
   float side = smoothstep( 17.9, 18.8, length( p0 ) ) * ( 1. - smoothstep( .25, .6, abs( n.z ) ) );      // outer flanks of the case have nothing above them
   // what a bright steel part cannot see of the room, it sees of the bright steel around it: deep parts of the movement stay metal, they do not go black
-  vec2 lo = f ? vec2( .16, .45 ) : 1. - vec2( .40, .30 ) * uDeep;
-  return mix( vec2( 1. ), vec2( ao, mix( lo.x, 1., vis ) * mix( lo.y, 1., ao ) ), uAo * ( 1. - side ) );
+  float lo = f ? .16 : 1. - .40 * uDeep;
+  // shadow of the main lamp, which stands still while the watch turns: sharp at the foot of a part, soft further away. Hands float, so light passes under them
+  vec3 L = normalize( ( uWInv * vec4( LAMP, 0. ) ).xyz ); float sh = 0., st = .05 + .05 * ign, Lz = L.z * s;
+  if ( Lz > .12 ) for ( int i = 0; i < 9; i ++ ) { vec2 q = p0 + L.xy * st; float g = hAt( q, f ) - ( h + Lz * st ), k = smoothstep( 0., .03 + .22 * st, g ); if ( f && length( q ) < 13.6 ) k *= 1. - smoothstep( .32, .5, g ); sh = max( sh, k ); st *= 1.42; }
+  sh *= smoothstep( .12, .35, Lz ) * smoothstep( 0., .25, dot( n, L ) ) * mix( .10, SHADOW, smoothstep( .10, .22, rough ) ) * min( uDeep, 1.4 );
+  return vec3( mix( vec2( 1. ), vec2( ao, mix( lo, 1., vis ) ), uAo * ( 1. - side ) ), sh * ( 1. - side ) );
 #endif
 #endif
 }
